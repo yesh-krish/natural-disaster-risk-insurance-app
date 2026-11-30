@@ -73,10 +73,15 @@ function hazardPoolContribution(level, payout) {
 // the supplied range the nearest segment's log-probability slope is extended,
 // which assumes an exponential tail. Lower and upper source frequencies are
 // estimated separately so rounded-level ranges carry through.
+// Extrapolated estimates above the data never go below this (1 in 10,000 years): no source
+// here supports rarer odds, and the exponential tail can otherwise give values like 1e-21%.
+const HAZARD_FLOOR_PCT = 0.01;
+
 function hazardLogLinear(x0, y0, x1, y1, x) {
   if (x1 === x0) return y0;
   const weight = (x - x0) / (x1 - x0);
-  if (y0 > 0 && y1 > 0) return Math.exp(Math.log(y0) + weight * Math.log(y1 / y0));
+  // Mirrors the Python exponent cap (custom_trigger.py) so both give the same numbers.
+  if (y0 > 0 && y1 > 0) return Math.exp(Math.min(700, Math.log(y0) + weight * Math.log(y1 / y0)));
   return y0 + weight * (y1 - y0);
 }
 
@@ -128,8 +133,11 @@ function hazardCustomTriggerLevel(levels, severity, options = {}) {
   const span = Math.abs(edge.severity - neighbour.severity);
   const distance = Math.abs(severity - edge.severity);
   const values = [low.value, high.value];
+  let minimum = Math.max(0, Math.min(...values)), maximum = Math.min(100, Math.max(...values));
+  const floored = !below && !(low.bound || high.bound) && minimum < HAZARD_FLOOR_PCT;
+  if (floored) { minimum = HAZARD_FLOOR_PCT; maximum = Math.max(maximum, HAZARD_FLOOR_PCT); }
   return {
-    severity, minimum: Math.max(0, Math.min(...values)), maximum: Math.min(100, Math.max(...values)), custom: true,
+    severity, minimum, maximum, floored, custom: true,
     method: "extrapolated", direction: below ? "below" : "above", bound: low.bound || high.bound || null,
     basis: [neighbour.severity, edge.severity].sort((x, y) => x - y),
     // How far past the data, measured in widths of the segment the slope came from.
@@ -148,6 +156,7 @@ function hazardCustomTriggerNote(level, unit) {
   if (level.bound === "upper" && level.maximum === 0) return `The highest supplied level (${b}) already has a 0% frequency, and exceedance cannot rise with severity, so 0% is shown. A zero in the source does not establish zero future risk.`;
   if (level.bound === "upper") return `Beyond the highest supplied level (${b}) the source gives no decreasing slope, so the ${b} frequency is shown as an upper bound, not an estimate.`;
   if (level.bound === "lower") return `Below the lowest supplied level (${a}) the source gives no slope, so the ${a} frequency is shown as a lower bound, not an estimate.`;
+  if (level.floored) return `Extending the slope between ${a} and ${b} gives less than ${HAZARD_FLOOR_PCT}% a year (rarer than once in ${Math.round(100 / HAZARD_FLOOR_PCT).toLocaleString("en-US")} years). No source here supports odds that small, so ${HAZARD_FLOOR_PCT}% is shown as a cautious value; the true chance is very uncertain.`;
   const where = level.direction === "above" ? "above the highest" : "below the lowest";
   const caution = level.reach > 1
     ? ` This is ${level.reach.toFixed(1)}× the width of the fitted segment past the data, so treat it as highly uncertain.`

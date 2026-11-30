@@ -16,7 +16,7 @@ from fire_proximity import MAX_DISTANCE_KM, distance_curve, fire_proximity
 from risk_context import (active_weather_alerts, elevation_context, flood_zone_context,
                           national_risk_index, recent_earthquakes)
 
-VERSION = "1.15.0"
+VERSION = "1.16.0"
 # Hazards the public API offers. Wildfire uses the nearby reported-fire method (fire size in acres
 # within a radius, share of years), the same one the map's trigger controls use. The older wildfire
 # models (FSim flame length, fireline intensity, potential intensity) are not offered.
@@ -149,6 +149,7 @@ def custom_trigger(rows, threshold, payout, unit, extrapolate=True):
             "method": level["method"], "direction": level["direction"], "bound": level["bound"],
             "basis_severities": level["basis"],
             "reach_segment_widths": None if level["reach"] is None else round(level["reach"], 4),
+            "floored": bool(level.get("floored")),
             "frequency_pct": {"minimum": level["minimum"], "maximum": level["maximum"]},
             "expected_annual_contribution_usd": {"minimum": money(level["minimum"], payout), "maximum": money(level["maximum"], payout)},
             "note": custom_trigger_note(level, unit)}

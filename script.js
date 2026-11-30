@@ -285,7 +285,7 @@ const relevanceSource = document.getElementById("relevance-source");
 const relevanceChecks = document.getElementById("relevance-checks");
 const disasterTypes = {
   auto: { name: "Choose most relevant", metric: "Location-based selection", unit: "", source: "FEMA county context + local government curves", note: "Select a location to choose a disaster using regional hazard data and available local curves." },
-  flood: { name: "Flood", metric: "Peak inundation depth", unit: "m", source: "TWDB + FEMA", note: "Flood depths cover installed Texas tiles. FEMA polygons provide flood-zone context; missing data does not establish no flood risk." },
+  flood: { name: "Flood", metric: "Peak inundation depth", unit: "m", source: "best available depth map (TWDB, FEMA BLE or JRC)", note: "Each point uses one depth source: TWDB where a Texas tile is installed, else FEMA Base Level Engineering, else the JRC global river map. Sources are never mixed. FEMA polygons provide flood-zone context; missing data does not establish no flood risk." },
   earthquake: { name: "Earthquake", metric: "Peak ground acceleration", unit: "%g", source: "USGS NSHM", note: "Site class affects modeled shaking. BC is the initial assumption; select the appropriate site class." },
   satellite_fire: { name: "Wildfire / Satellite fire detections", metric: "Fire intensity of the strongest satellite detection (fire radiative power)", unit: "MW", source: "NASA FIRMS", note: "Share of 2013–2025 years with a NASA satellite fire detection within the chosen radius at or above each fire radiative power. Satellite-only: crop and planned burns are included and some fires are missed." },
   nearest_fire: { name: "Wildfire / Nearby fire frequency", metric: "Reported fire size", unit: "acres", source: "USFS FPA FOD", note: "Annual frequencies count years with at least one reported fire within each radius. The nearest-fire result uses all available history. Distance is to reported incident points; property burn extent is unknown." },
@@ -1053,7 +1053,7 @@ async function loadSelectedHazard(lat, lng, version) {
     if (data.peril === "flood") {
       // Keep the trigger tied to unedited government data, independently of
       // manual/example values in the exploratory flood-damage table.
-      loadTwdbDepths(lat, lng, version);
+      loadFloodDepths(lat, lng, version);
       loadFemaLocation(lat, lng, version);
       if (!data.area) return;
       document.getElementById("location-note").textContent += " Flood-zone context and the flood depth/damage table below describe the area centroid only. The trigger and area curve use the average of available grid-point probabilities.";
@@ -1349,7 +1349,7 @@ function renderCharts() {
   drawChart(damageChart, scenarios.map((s) => readNumber(s.damageInput, 100)), "Damage percent", 100);
 }
 
-function clearScenarios(message = "TWDB depths will appear after a map click if the local raster tile is installed.") {
+function clearScenarios(message = "Flood depths from the best available source (TWDB, FEMA BLE or JRC) will appear after a map click.") {
   for (const scenario of scenarios) {
     scenario.depthInput.value = "";
     scenario.damageInput.value = "";
@@ -1381,7 +1381,7 @@ document.getElementById("example-button").addEventListener("click", () => {
   buildingNotes.value = "Hypothetical building and damage values for demonstration only";
   renderCharts();
   scenarioNote.textContent = "ILLUSTRATIVE EXAMPLE ONLY — these depths and damages are invented and do not describe the selected location.";
-  depthStatus.textContent = "Illustrative example loaded; click the map to return to real TWDB sampling.";
+  depthStatus.textContent = "Illustrative example loaded; click the map to return to real depth sampling.";
 });
 
 function csvCell(value) {
@@ -1419,7 +1419,7 @@ document.getElementById("export-area").addEventListener("click", () => {
 exportButton.addEventListener("click", () => {
   if (!selectedPoint) return;
   const curve = autoDamage.checked ? HAZUS_CURVES[buildingProfile.value] : null;
-  const header = ["latitude", "longitude", "annual_chance_pct", "common_event_label", "twdb_depth_ft", "depth_status", "damage_pct_structure", "damage_method", "hazus_function_id", "building_profile", "first_floor_height_ft", "fema_fld_zone", "fema_zone_subty", "fema_sfha_tf", "fema_static_bfe", "fema_depth", "notes", "selection_type", "area_south", "area_west", "area_north", "area_east", "sampling_method"];
+  const header = ["latitude", "longitude", "annual_chance_pct", "common_event_label", "depth_ft", "depth_status", "damage_pct_structure", "damage_method", "hazus_function_id", "building_profile", "first_floor_height_ft", "fema_fld_zone", "fema_zone_subty", "fema_sfha_tf", "fema_static_bfe", "fema_depth", "notes", "selection_type", "area_south", "area_west", "area_north", "area_east", "sampling_method"];
   const rows = scenarios.map((scenario) => [selectedPoint.lat.toFixed(6), selectedPoint.lng.toFixed(6), scenario.probability, scenario.label,
     scenario.depthInput.value, scenario.depthDetail.textContent, scenario.damageInput.value,
     curve && scenario.damageInput.value ? "FEMA Hazus 4.0 riverine RES1" : scenario.damageInput.value ? "Manual / illustrative" : "",
@@ -1442,44 +1442,52 @@ exportButton.addEventListener("click", () => {
 
 clearScenarios();
 
-async function loadTwdbDepths(lat, lng, version) {
+// Each source's own description for the damage table; one source per point, never mixed.
+const FLOOD_DEPTH_SOURCES = {
+  twdb: "TWDB 2025 existing conditions (scenario 5), combined-peril (rain and river) 3 m depth rasters",
+  fema: "FEMA Base Level Engineering estimated depths (river flooding, 10 ft cells). FEMA models only the 1% and 0.2% floods, so the 20% and 10% rows stay blank",
+  jrc: "JRC global river flood hazard maps v2.1 (larger rivers only, about 90 m cells; heavy-rain, small-stream and coastal flooding are not included, so flooding may be more likely than shown). JRC has no 5-year flood, so the 20% row stays blank",
+};
+
+async function loadFloodDepths(lat, lng, version) {
   pendingDepthRequest?.abort();
   const controller = new AbortController();
   pendingDepthRequest = controller;
-  depthStatus.textContent = "Sampling TWDB 2025 existing-conditions depths…";
+  depthStatus.textContent = "Sampling flood depths from the best available source…";
   try {
     const params = new URLSearchParams({ lat: String(lat), lon: String(lng) });
     const response = await fetch(`/api/depths?${params}`, { signal: controller.signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
     if (controller.signal.aborted || version !== locationVersion) return;
+    const name = data.source_short || "depth source";
     const labels = {
-      sampled: "TWDB raster",
+      sampled: `${name} depth`,
       no_mapped_depth: "No mapped depth / NoData",
-      not_installed: "No local TWDB tile",
+      not_installed: "Tile not installed",
       read_error: "Raster read error",
+      not_in_source: `Not modeled by ${name}`,
     };
     let sampled = 0;
-    let missingTiles = 0;
     for (const scenario of scenarios) {
       const item = data.events?.[String(scenario.probability)];
       if (!item || !Object.hasOwn(labels, item.status)) throw new Error("Unexpected depth response");
       scenario.depthInput.value = item.status === "sampled" ? String(Number(item.depth_ft.toFixed(2))) : "";
       scenario.depthDetail.textContent = labels[item.status];
       if (item.status === "sampled") sampled++;
-      if (item.status === "not_installed") missingTiles++;
     }
     calculateDamage();
-    depthStatus.textContent = missingTiles === scenarios.length
-      ? `No local TWDB depth tile for ${data.tile}. TWDB covers Texas only. For a Texas point, run python prepare_data.py --tile ${data.tile}, then click again.`
-      : sampled
-        ? `TWDB depths sampled for tile ${data.tile}: ${sampled} of 4 events have mapped depth.`
-        : `No positive modeled depths were returned for tile ${data.tile}. Check the row labels for missing tiles or NoData.`;
-    scenarioNote.textContent = "Source: TWDB 2025 existing conditions (scenario 5), combined-peril 3 m depth rasters; depth in feet. Zero/NoData is left blank. Structure damage uses a Hazus 4.0 function only when enabled and the building profile is complete.";
+    const checked = data.checked?.length ? ` Checked first: ${data.checked.join("; ")}.` : "";
+    depthStatus.textContent = data.source
+      ? `Depths from ${name}${data.tile ? ` (tile ${data.tile})` : ""}: ${sampled} of 4 floods have a mapped depth.${checked}`
+      : `No flood depth source maps a depth here.${checked} This does not establish no flood risk; see the FEMA flood zone below.`;
+    scenarioNote.textContent = data.source
+      ? `Source: ${FLOOD_DEPTH_SOURCES[data.source]}; depth in feet. Zero/NoData is left blank. Structure damage uses a Hazus 4.0 function only when enabled and the building profile is complete.`
+      : "No depths were sampled. Zero/NoData is left blank.";
   } catch (error) {
     if (error.name !== "AbortError" && version === locationVersion) {
-      depthStatus.textContent = "Could not load TWDB depths. Run the local Python server and check that the raster tiles are installed.";
-      console.error("TWDB depth lookup failed:", error);
+      depthStatus.textContent = "Could not load flood depths. Run the local Python server and check that the raster tiles are installed.";
+      console.error("Flood depth lookup failed:", error);
     }
   } finally {
     if (pendingDepthRequest === controller) pendingDepthRequest = null;

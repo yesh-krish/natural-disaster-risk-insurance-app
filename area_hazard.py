@@ -100,6 +100,24 @@ def area_disaster(south, west, north, east, peril, site_class="BC", *, provider=
     if peril == "fireline_intensity":
         from fireline_intensity import aggregate_intensity
         return aggregate_intensity(samples, area)
+    area_notes = []
+    if peril == "flood":
+        # Each point picks its own most detailed flood source; an area must not average
+        # across sources (they disagree by feet), so keep only the most detailed one present.
+        order = ("twdb", "fema", "jrc")
+        present = {s["curve"].get("flood_source") for s in samples if s["curve"].get("status") == "available"}
+        chosen = next((key for key in order if key in present), None)
+        if chosen and len(present - {None}) > 1:
+            excluded = 0
+            for s in samples:
+                source = s["curve"].get("flood_source")
+                if s["curve"].get("status") == "available" and source != chosen:
+                    excluded += 1
+                    s["curve"] = {"status": "unavailable", "points": [],
+                                  "reason": f"Excluded: this grid point's depths come from {source.upper()}, "
+                                            f"and the area uses {chosen.upper()} only so sources are not mixed."}
+            area_notes.append(f"The area uses {chosen.upper()} depths only; {excluded} grid point(s) with depths "
+                              "from a less detailed source were excluded rather than mixed in.")
     usable = [s for s in samples if s["curve"].get("status") == "available" and
               any(probability_at(s["curve"].get("points", []), p.get("severity")) is not None
                   for p in s["curve"].get("points", []) if isinstance(p.get("severity"), (int, float)))]
@@ -152,6 +170,6 @@ def area_disaster(south, west, north, east, peril, site_class="BC", *, provider=
                                             "longitude": sum(p[1]["longitude"] for p in winners) / len(winners)}})
     return {**reference, "points": points, "status": "available" if points else "unavailable",
             "area": area, "selection": selection,
-            "notes": [*reference.get("notes", []), area["method"],
+            "notes": [*reference.get("notes", []), *area_notes, area["method"],
                       "This is an unweighted mean of available grid-point probabilities, not the probability of exceedance anywhere in the area or an exhaustive raster-cell average. Missing samples do not imply zero risk.",
                       "The locations contributing to the mean may differ by threshold; compare sample counts when interpreting the averaged curve."]}

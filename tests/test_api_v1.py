@@ -138,6 +138,8 @@ class APIV1Tests(unittest.TestCase):
             ([[1, 2, 2], [3, 0, 0]], [0.5, 2, 5]),
             ([[1, 5, 5], [2, 5, 5]], [0, 3]),
             ([[1, 5, 5]], [1, 3]),
+            # Nearly equal depths with very different odds: no overflow, floor applies far above.
+            ([[14.44, 20, 20], [14.47, .2, .2]], [1, 30]),
             # Observed-record (wildfire) curves: bounded past the data.
             ([[0.1, 9.09, 9.09], [0.3, 6.06, 6.06], [1, 6.06, 6.06], [3, 3.03, 3.03]], [0.05, 2, 3, 100], False),
             ([[1, 5, 5]], [1, 3], False),
@@ -160,6 +162,7 @@ class APIV1Tests(unittest.TestCase):
                     self.assertEqual(actual["bound"], expected.get("bound"))
                     self.assertAlmostEqual(actual["minimum"], expected["minimum"], places=12)
                     self.assertAlmostEqual(actual["maximum"], expected["maximum"], places=12)
+                    self.assertEqual(bool(actual.get("floored")), bool(expected.get("floored")))
 
     def test_contributions_round_half_up_and_omit_invalid_source_values(self):
         source = curve("wildfire")

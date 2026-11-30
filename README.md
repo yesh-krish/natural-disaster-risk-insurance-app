@@ -217,7 +217,7 @@ older server with Ctrl+C and restart it; refresh the browser to load UI changes.
 | Selection | Severity (Y) | Government source and frequency (X) |
 | --- | --- | --- |
 | Earthquake | PGA (%g) | USGS NSHM static curves; AEP = 1 − exp(−annual exceedance rate), with explicit site class |
-| Flood | Inundation depth (m) | Installed TWDB Texas 2025 depth rasters at 20%, 10%, 1%, 0.2% AEP; FEMA zone context |
+| Flood | Inundation depth (m) | One source per point, the most detailed with a depth there: installed TWDB Texas 2025 rasters (20%, 10%, 1%, 0.2% AEP), else FEMA Base Level Engineering (1%, 0.2%), else JRC global river maps (10- to 500-year); FEMA zone context. See [flood depth sources](docs/flood-sources.md) |
 | Fire / Wildfire | Flame length (m) | Original USFS FSim LF2020 BP and FLP5/FLP6 rasters; approximate BP × conditional exceedance at 8 ft and 12 ft; WHP class context |
 | Wind (tropical cyclones) | Sustained wind (kn) | NOAA NHC HURDAT2 quadrant footprints at 34, 50, 64 kn; fraction of complete years since 2004 with a sampled footprint |
 | Rainfall | Maximum 24-hour depth (mm) | NOAA Atlas 14 annual-maximum-series point estimates; AEP = 1 / return period |

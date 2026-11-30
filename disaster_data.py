@@ -97,21 +97,41 @@ def rainfall(lat, lon):
 
 
 def flood(lat, lon):
-    from server import lookup, SOURCE_URL
-    sample = lookup(lat, lon)
-    result = base("flood", "Peak inundation depth", "m", "TWDB 2025 flood-depth model", SOURCE_URL)
+    """Flood depth curve from the most detailed source with a depth here (see flood_sources)."""
+    from flood_sources import SOURCES, best_flood_depths
+    best = best_flood_depths(lat, lon)
+    if best["source"] is None:
+        raise ModelUnavailable("No flood depth source maps a depth at this point. Checked: "
+                               + "; ".join(best["checked"]) + ". This does not establish no flood risk: "
+                               "heavy-rain and small-stream flooding may be unmapped; see the FEMA flood zone.")
+    info = SOURCES[best["source"]]
+    result = base("flood", "Peak inundation depth", "m", info["name"], best["source_url"])
     labels = {"sampled": "Modeled depth", "no_mapped_depth": "No mapped depth / NoData",
               "not_installed": "Tile not installed", "read_error": "Raster read error"}
-    result["points"] = [{"frequency_pct": float(chance),
-                         "severity": entry["depth_ft"] * .3048 if entry["status"] == "sampled" else None,
-                         "status": labels[entry["status"]]} for chance, entry in sample["events"].items()]
-    result["details"] = [["Model", "2025 existing conditions, scenario 5"], ["Tile", sample["tile"]],
-                         ["Coverage", "Installed Texas tiles"], ["Intensity", "Depth above ground, meters"]]
-    result["notes"] = ["Missing or zero/NoData raster cells remain blank; they do not establish no flood risk.",
-                       "FEMA flood zones are regulatory context; TWDB supplies the frequency-depth points."]
-    if not any(p["severity"] is not None for p in result["points"]):
-        result["status"] = "unavailable"
-        result["reason"] = "No mapped depths for this point in the installed Texas model."
+    result["flood_source"] = best["source"]
+    result["points"] = [{"frequency_pct": e["frequency_pct"],
+                         "severity": e["depth_ft"] * .3048 if e["status"] == "sampled" else None,
+                         "status": labels[e["status"]]} for e in best["events"]]
+    result["details"] = [["Source", info["short"]], ["Model", info["model"]], ["Coverage", info["coverage"]],
+                         ["Intensity", "Depth above ground, meters"]]
+    if best["tile"]:
+        result["details"].insert(2, ["Tile", best["tile"]])
+    if best["checked"]:
+        result["details"].append(["More detailed sources checked", "; ".join(best["checked"])])
+    result["notes"] = [f"Depths come from one source only ({info['short']}): the flood sources here use different "
+                       "models and can disagree by several feet, so they are never mixed in one curve.",
+                       "Missing or zero/NoData cells remain blank; they do not establish no flood risk.",
+                       "FEMA flood zones are regulatory context; the depth source supplies the frequency-depth points."]
+    if best["source"] == "jrc":
+        result["notes"].insert(1, "JRC maps river flooding on larger rivers only, about 90 m cells. Heavy-rain, "
+                               "small-stream and coastal flooding are not included, so the chance of flooding "
+                               "here may be higher than shown.")
+        if best.get("suspect_depth"):
+            result["notes"].insert(2, "JRC flags this area for possibly unrealistic depths (over 10 m predicted in a "
+                                   "small channel); treat the depths with caution.")
+    if best["source"] == "fema":
+        result["notes"].insert(1, "FEMA BLE gives only the 1% and 0.2% floods, so any other depth's chance rests on "
+                               "two points and is especially uncertain.")
     return result
 
 

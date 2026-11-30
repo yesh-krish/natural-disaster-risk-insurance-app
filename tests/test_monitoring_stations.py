@@ -192,5 +192,38 @@ def json_string(value):
     return json.dumps(value)
 
 
+class DownloadTests(unittest.TestCase):
+    """USGS: slow TLS handshakes are retried; 404 means 'no sites in this box', not a failure."""
+
+    def setUp(self):
+        import monitoring_stations
+        self.module = monitoring_stations
+        monitoring_stations._download.cache_clear()
+        self.addCleanup(monitoring_stations._download.cache_clear)
+
+    def test_no_sites_404_is_an_empty_result(self):
+        import urllib.error
+        error = urllib.error.HTTPError("https://waterservices.usgs.gov/nwis/site/?a", 404, "Not Found", {}, None)
+        with patch("urllib.request.urlopen", side_effect=error) as urlopen, patch("time.sleep"):
+            self.assertEqual(self.module._download("https://waterservices.usgs.gov/nwis/site/?a", 1), "")
+        self.assertEqual(urlopen.call_count, 1, "a 404 is an answer, not retried")
+
+    def test_timeouts_are_retried_with_a_longer_limit(self):
+        import io
+        response = io.BytesIO(b"ok")
+        response.__enter__ = lambda *a: response
+        response.__exit__ = lambda *a: None
+        with patch("urllib.request.urlopen", side_effect=[TimeoutError("handshake"), response]) as urlopen,                 patch("time.sleep"):
+            self.assertEqual(self.module._download("https://waterservices.usgs.gov/nwis/site/?b", 1), "ok")
+        self.assertEqual(urlopen.call_count, 2)
+        self.assertEqual(urlopen.call_args.kwargs["timeout"], 20)
+
+    def test_persistent_failure_still_raises(self):
+        with patch("urllib.request.urlopen", side_effect=TimeoutError("down")) as urlopen, patch("time.sleep"):
+            with self.assertRaises(TimeoutError):
+                self.module._download("https://waterservices.usgs.gov/nwis/site/?c", 1)
+        self.assertEqual(urlopen.call_count, 3)
+
+
 if __name__ == "__main__":
     unittest.main()

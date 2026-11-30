@@ -177,7 +177,7 @@
         </label>
         <datalist id="payout-options"><option value="10000"></option><option value="25000"></option><option value="50000"></option><option value="100000"></option></datalist>
         <p id="payout-help">The fixed payout in a year when the selected intensity is reached or exceeded.</p>
-        <p id="metric-summary">Flood · Peak inundation depth (m) · TWDB + FEMA</p>
+        <p id="metric-summary">Flood · Peak inundation depth (m) · best available depth map (TWDB, FEMA BLE or JRC)</p>
       </div>
       <p class="trigger-help" id="trigger-help">Search an address or click the map above to load available trigger levels.</p>
       </div>
@@ -310,9 +310,9 @@
         <p class="note" id="location-note">A missing polygon can also mean FEMA has no digital map here. A missing polygon or blank attribute does not establish that a location has no flood risk.</p>
         <section id="flood-panel" aria-labelledby="curves-heading">
         <h2 id="curves-heading">Frequency, flood depth, and damage</h2>
-        <p>For Texas points with an installed tile, the app fills modeled TWDB flood depths. Choose a single-family home profile to estimate structure damage. Blank cells mean unavailable data, not zero flooding or zero damage.</p>
+        <p>The app fills modeled flood depths from one source per point: TWDB where a Texas tile is installed, otherwise FEMA Base Level Engineering, otherwise the JRC global river map. Choose a single-family home profile to estimate structure damage. Blank cells mean unavailable data, not zero flooding or zero damage.</p>
         <p id="scenario-context">Select a map point to begin.</p>
-        <p id="depth-status" aria-live="polite">TWDB depth lookup starts after a map click.</p>
+        <p id="depth-status" aria-live="polite">Flood depth lookup starts after a map click.</p>
         <div class="building-fields">
           <label for="building-profile">Single-family home profile
             <select id="building-profile"><option value="">Choose a profile</option><option value="R11N">1 story, no basement</option><option value="R11B">1 story, basement</option><option value="R12N">2 stories, no basement</option><option value="R12B">2 stories, basement</option></select>
@@ -334,12 +334,12 @@
           <button class="scenario-button" id="export-button" type="button" disabled>Export selected point CSV</button>
         </div>
         <p id="export-status" class="note" aria-live="polite"></p>
-        <p class="note" id="scenario-note">Depth values come from TWDB's 2025 existing-conditions combined-peril rasters when the local data tiles are installed.</p>
+        <p class="note" id="scenario-note">Depth values come from the most detailed source with a depth at the point: TWDB, FEMA BLE or JRC.</p>
         <div class="chart-grid">
           <div class="chart-box"><h3>Flood severity (m) vs. frequency</h3><div id="depth-chart"></div></div>
           <div class="chart-box"><h3>Damage severity (%) vs. frequency</h3><div id="damage-chart"></div></div>
         </div>
-        <p class="note">These are modeled event scenarios. Lines only guide the eye. The Hazus 4.0 riverine curves use depth relative to the first floor and estimate structure damage percentage for a selected residential type. TWDB's combined-peril depths and Hazus riverine curves come from different models; this is an exploratory pairing, not a site-specific loss assessment or insurance payout.</p>
+        <p class="note">These are modeled event scenarios. Lines only guide the eye. The Hazus 4.0 riverine curves use depth relative to the first floor and estimate structure damage percentage for a selected residential type. The depth sources and the Hazus riverine curves come from different models; this is an exploratory pairing, not a site-specific loss assessment or insurance payout.</p>
       </section>
       </details>
       <section class="panel" id="monitors-panel" aria-labelledby="monitors-heading">

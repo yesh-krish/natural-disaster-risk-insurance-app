@@ -8,6 +8,7 @@ import time
 import re
 import threading
 import zlib
+import urllib.error
 import urllib.request
 from functools import lru_cache
 from datetime import datetime, timezone
@@ -256,10 +257,28 @@ def distance_km(lat, lon, other_lat, other_lon):
 
 
 @lru_cache(maxsize=128)
-def _download(url, time_bucket):
-    request = urllib.request.Request(url, headers={"User-Agent": "NDApp/0.1 monitoring-station lookup"})
-    with urllib.request.urlopen(request, timeout=6) as response:
-        return response.read().decode("utf-8")
+def _download(url, time_bucket, attempts=3):
+    """GET with retries. USGS's TLS handshake alone can take 3-7 s, so a 6 s timeout failed
+    intermittently (seen as 502s in the map); match station_records' 20 s and 3 attempts.
+
+    USGS answers HTTP 404 with an empty body when a box has no matching sites. That is an
+    empty result, not a failure, so the search can widen to the next radius.
+    """
+    last = None
+    for attempt in range(attempts):
+        if attempt:
+            time.sleep(0.5 * attempt)
+        request = urllib.request.Request(url, headers={"User-Agent": "NDApp/0.1 monitoring-station lookup"})
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:
+                return response.read().decode("utf-8")
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return ""
+            last = exc
+        except OSError as exc:
+            last = exc
+    raise last
 
 
 def _candidates(peril, lat, lon, radius_km=RADIUS_KM):

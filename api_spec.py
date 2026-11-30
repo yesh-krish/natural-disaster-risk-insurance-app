@@ -54,6 +54,7 @@ def openapi_document():
             "record_period": {"type": "object", "description": "Wildfire: FPA FOD record years used (start_year, end_year, years)."},
             "provenance": {"type": "object", "description": "Source retrieval timestamps, URLs and SHA256 hashes. Historical heat retains sources for station inventory, station metadata and daily record; area intensity results retain per-sample provenance."},
             "frequency_basis": {"type": "string"},
+            "flood_source": {"enum": ["twdb", "fema", "jrc"], "description": "Flood: the single depth source used at this point, the most detailed one with a depth here (TWDB installed Texas tiles, then FEMA Base Level Engineering, then JRC global river maps). Sources are never mixed in one curve; details lists the sources checked first."},
             "station": {"type": "object", "description": "For heat, the qualifying historical station proxy; distinct from the independent current METAR station search.",
                 "required": ["id", "name", "latitude", "longitude", "distance_km", "url"], "properties": {
                     "id": {"type": "string"}, "name": {"type": "string"}, "latitude": {"type": "number"},
@@ -94,6 +95,7 @@ def openapi_document():
                 "bound": {"enum": ["upper", "lower", None], "description": "Set when the edge frequency is returned as a bound, not an estimate: the source gives no slope, or (wildfire) the threshold is outside the observed sizes."},
                 "basis_severities": {"type": "array", "items": {"type": "number"}, "description": "Source levels the value was derived from."},
                 "reach_segment_widths": {"type": ["number", "null"], "description": "Extrapolation distance past the data in widths of the fitted segment; above 1 is highly uncertain."},
+                "floored": {"type": "boolean", "description": "True when the extrapolated tail fell below 0.01% a year (rarer than 1 in 10,000 years) and 0.01% is returned instead; no source here supports smaller odds."},
                 "frequency_pct": {"$ref": "#/components/schemas/Range"},
                 "expected_annual_contribution_usd": {"$ref": "#/components/schemas/Range"},
                 "note": {"type": "string"}}},

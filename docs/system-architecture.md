@@ -87,7 +87,7 @@ On a location change, `script.js` clears previous results, aborts obsolete reque
 | `/api/disaster` | Return one viewer curve; `peril=auto` runs automatic selection |
 | `/api/disaster-area` | Average local probabilities over a rectangular 5×5 grid |
 | `/api/monitoring-station` | Find nearby station metadata for supported hazards |
-| `/api/depths` | Return the four TWDB flood depths in source feet |
+| `/api/depths` | Return the four damage-table flood depths in feet from the same single source as the flood curve |
 | `/api/hazards` | Return the separate structured research-model bundle |
 | `/api/v1/hazards/{peril}` | Versioned point lookup using coordinates or a US street address |
 | `/api/v1/trigger-comparisons/{peril}` | Compare supported point thresholds for a shared fixed payout |
@@ -115,7 +115,7 @@ The common shape simplifies rendering. It does not make all five scientific quan
 |---|---|---|
 | Earthquake | USGS NSHM static PGA curves, through `hazard_providers.py` | Choose a supported regional model and site class; convert acceleration from g to %g and annual rate λ to annual probability `1 − exp(−λ)` |
 | Rainfall | NOAA Atlas 14 annual-maximum CSV | Extract the 24-hour rainfall row in millimeters; annual exceedance probability is `1 / return period` |
-| Flood | Installed TWDB scenario-5 depth GeoTIFFs | Sample the selected cell for 20%, 10%, 1%, and 0.2% annual-chance scenarios; convert source feet to meters for the viewer |
+| Flood | Installed TWDB scenario-5 GeoTIFFs, else FEMA BLE depth service, else installed JRC river flood GeoTIFFs (`flood_sources.py`) | Use the first source with a depth at the selected cell; never mix sources in one curve; convert feet to meters for the viewer |
 | Wildfire | Installed USFS FSim BP, FLP5, and FLP6 rasters | Estimate annual flame-length exceedance at 8 ft and 12 ft using burn probability times conditional flame-length probability |
 | Cyclone | NOAA NHC HURDAT2 best-track wind radii | Count complete years with a sampled wind footprint at 34, 50, and 64 knots; report observed annual frequency |
 

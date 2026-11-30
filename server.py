@@ -73,6 +73,24 @@ def lookup(lat: float, lon: float) -> dict:
     return output
 
 
+def depth_scenarios(lat: float, lon: float) -> dict:
+    """The map's four damage-table floods, filled from the same single source as the flood curve.
+
+    Floods the chosen source does not model (FEMA has only 1% and 0.2%; JRC has no 20%)
+    are marked not_in_source rather than borrowed from another source.
+    """
+    from flood_sources import SOURCES, best_flood_depths
+    best = best_flood_depths(lat, lon)
+    events = {}
+    for chance, _ in EVENTS:
+        match = next((e for e in best["events"] if abs(e["frequency_pct"] - float(chance)) < 1e-9), None)
+        events[chance] = ({"depth_ft": match["depth_ft"], "status": match["status"]} if match else
+                          {"depth_ft": None, "status": "not_in_source" if best["source"] else "no_mapped_depth"})
+    info = SOURCES.get(best["source"], {})
+    return {"source": best["source"], "source_name": info.get("name"), "source_short": info.get("short"),
+            "source_url": best["source_url"], "tile": best["tile"], "checked": best["checked"], "events": events}
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
@@ -323,7 +341,7 @@ class Handler(SimpleHTTPRequestHandler):
                 raise ValueError("Coordinates out of range")
         except (KeyError, IndexError, TypeError, ValueError):
             return self.send_json(400, {"error": "Supply valid lat and lon coordinates."})
-        self.send_json(200, lookup(lat, lon))
+        self.send_json(200, depth_scenarios(lat, lon))
 
     def do_POST(self):
         if self.path.split("?", 1)[0].startswith("/api/v1"):

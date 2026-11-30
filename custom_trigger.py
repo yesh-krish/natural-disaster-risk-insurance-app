@@ -10,8 +10,14 @@ frequencies of duplicate rounded levels are estimated separately.
 
 Observed-record curves (nearby reported fires) pass extrapolate=False: past the
 record the edge frequency is returned as a bound and no slope is extended.
+
+Extrapolated estimates above the data never go below FLOOR_PCT (1 in 10,000 years):
+no source here supports rarer odds, and the exponential tail can otherwise produce
+values such as 1e-21%. The floored value is flagged so the note can say so.
 """
 import math
+
+FLOOR_PCT = 0.01
 
 
 def _log_linear(x0, y0, x1, y1, x):
@@ -19,7 +25,9 @@ def _log_linear(x0, y0, x1, y1, x):
         return y0
     weight = (x - x0) / (x1 - x0)
     if y0 > 0 and y1 > 0:
-        return math.exp(math.log(y0) + weight * math.log(y1 / y0))
+        # Two nearly equal severities with very different frequencies give a huge slope;
+        # cap the exponent so a far threshold returns a large value instead of overflowing.
+        return math.exp(min(700.0, math.log(y0) + weight * math.log(y1 / y0)))
     return y0 + weight * (y1 - y0)
 
 
@@ -71,7 +79,11 @@ def custom_trigger_level(levels, severity, extrapolate=True):
     below = severity < lowest["severity"]
     edge, neighbour = (lowest, levels[1]) if below else (highest, levels[-2])
     span = abs(edge["severity"] - neighbour["severity"])
-    return {"severity": severity, "minimum": max(0.0, min(low, high)), "maximum": min(100.0, max(low, high)),
+    minimum, maximum = max(0.0, min(low, high)), min(100.0, max(low, high))
+    floored = not below and not (low_bound or high_bound) and minimum < FLOOR_PCT
+    if floored:
+        minimum, maximum = FLOOR_PCT, max(maximum, FLOOR_PCT)
+    return {"severity": severity, "minimum": minimum, "maximum": maximum, "floored": floored,
             "method": "extrapolated", "direction": "below" if below else "above", "bound": low_bound or high_bound,
             "basis": sorted([neighbour["severity"], edge["severity"]]),
             # How far past the data, in widths of the segment the slope came from.
@@ -103,6 +115,10 @@ def custom_trigger_note(level, unit):
         return f"Beyond the highest supplied level ({b}) the source gives no decreasing slope, so the {b} frequency is shown as an upper bound, not an estimate."
     if level["bound"] == "lower":
         return f"Below the lowest supplied level ({a}) the source gives no slope, so the {a} frequency is shown as a lower bound, not an estimate."
+    if level.get("floored"):
+        return (f"Extending the slope between {a} and {b} gives less than {_fmt(FLOOR_PCT)}% a year (rarer than once in "
+                f"{round(100 / FLOOR_PCT):,} years). No source here supports odds that small, so {_fmt(FLOOR_PCT)}% is shown "
+                "as a cautious value; the true chance is very uncertain.")
     where = "above the highest" if level["direction"] == "above" else "below the lowest"
     note = (f"Extrapolated {where} supplied level by extending the log-probability slope between {a} and {b} "
             "(an exponential-tail assumption). Real tails may be heavier or lighter.")

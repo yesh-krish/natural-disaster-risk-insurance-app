@@ -91,10 +91,13 @@ CSV with `data=depth`, `units=metric`, `series=ams`, latitude and longitude.
 Read only the `24-hr:` row and the AEP headings. The annual-maximum series
 supports AEP `1/T`; no Poisson conversion or wind metric is used.
 
-Flood: use installed TWDB existing-conditions scenario-5 depth rasters and
-the [FEMA NFHL map](https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer).
-The graph uses 20%, 10%, 1%, 0.2% annual-chance depths, converting feet to meters
-using 0.3048. FEMA zone attributes are context and never substitute for depths.
+Flood: each point uses one depth source, the most detailed one with a depth
+there: installed TWDB existing-conditions scenario-5 rasters (20%, 10%, 1%, 0.2%),
+else FEMA Base Level Engineering (1%, 0.2%), else the JRC global river flood maps
+(10- to 500-year floods). Sources are never mixed in one curve; see
+[flood depth sources](flood-sources.md). The
+[FEMA NFHL map](https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer)
+gives zone context. Feet are converted to meters using 0.3048. FEMA zone attributes are context and never substitute for depths.
 See the main README for downloads, coverage and Hazus damage assumptions.
 
 Cyclone: discover current Atlantic and northeast/central Pacific HURDAT2 files

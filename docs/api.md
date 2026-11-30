@@ -1,6 +1,14 @@
 # NDApp Research API v1
 
-The current contract is **1.15.0**. Version 1.15.0 adds `frp_summary` to
+The current contract is **1.16.0**. Version 1.16.0 extends flood depths beyond the
+installed TWDB tile: each point uses the single most detailed source with a depth
+there (TWDB, then FEMA Base Level Engineering, then the JRC global river flood
+maps), named in the new `flood_source` field and in `source_name`; sources are
+never mixed in one curve, and flood areas keep only the most detailed source
+present. JRC covers larger rivers only (no heavy-rain, small-stream or coastal
+flooding). `custom_trigger` gains `floored`: an extrapolated tail that would fall
+below 0.01% a year is returned as 0.01% with `floored: true`, and nearly equal
+source levels no longer cause a server error. Version 1.15.0 adds `frp_summary` to
 `/api/v1/satellite-fires`: FRP (MW) minimum, median and maximum over every
 detection in the radius, plus an empirical FRP exceedance curve (share of those
 detections at or above each MW value). It is a share of detections, not an
@@ -270,12 +278,13 @@ curl "http://127.0.0.1:8000/api/v1/trigger-comparisons/earthquake?lat=29.4241&lo
 | `direction` | `above` or `below` the supplied range when extrapolated, otherwise null |
 | `bound` | `upper` or `lower` when the source gives no slope at that edge, so the edge frequency is returned as a bound, not an estimate (a 0% top level gives 0% as an upper bound) |
 | `reach_segment_widths` | Extrapolation distance past the data in widths of the fitted segment; above 1 is highly uncertain |
+| `floored` | `true` when the extended slope fell below 0.01% a year (rarer than 1 in 10,000 years); 0.01% is returned instead, because no source here supports smaller odds |
 | `note` | Plain-language description of how the value was obtained |
 
 Method: between two source levels, exceedance is interpolated linearly in
 log-probability (linearly if either level is 0%). Beyond the supplied range, the
 log-probability slope of the nearest segment is extended (an exponential tail),
-capped at 100%. Real tails, especially for earthquake shaking and wind, may be
+capped at 100% and, above the range, floored at 0.01% (`floored`). Real tails, especially for earthquake shaking and wind, may be
 heavier, so far extrapolations can understate the probability. With only one
 source level, or when the source has no annual probabilities, `custom_trigger`
 has `status: unavailable` and a `reason`; the request itself still succeeds.

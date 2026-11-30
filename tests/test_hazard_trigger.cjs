@@ -79,7 +79,20 @@ assert.equal(custom.direction, "above");
 close(custom.minimum, 0.01, "upper tail");
 close(custom.reach, 1, "one segment width past the data");
 assert.match(hazardCustomTriggerNote(custom, "m"), /exponential-tail/);
-assert.match(hazardCustomTriggerNote(hazardCustomTriggerLevel(curve, 10), "m"), /highly uncertain/);
+// Far past the data on a gentle slope: still an estimate, flagged as highly uncertain.
+custom = hazardCustomTriggerLevel([{ severity: 1, minimum: 10, maximum: 10 }, { severity: 2, minimum: 5, maximum: 5 }], 5);
+close(custom.minimum, 0.625, "gentle far tail");
+assert.equal(custom.floored, false);
+assert.match(hazardCustomTriggerNote(custom, "m"), /highly uncertain/);
+// A steep tail that would fall below 0.01% a year is held at 0.01% and says so.
+custom = hazardCustomTriggerLevel(curve, 10);
+assert.equal(custom.floored, true);
+close(custom.minimum, 0.01, "floored tail");
+assert.match(hazardCustomTriggerNote(custom, "m"), /0\.01% is shown/);
+// Nearly equal depths with very different odds must not overflow (Python raised OverflowError).
+const steep = [{ severity: 14.44, minimum: 20, maximum: 20 }, { severity: 14.47, minimum: 0.2, maximum: 0.2 }];
+assert.equal(hazardCustomTriggerLevel(steep, 1).maximum, 100);
+assert.equal(hazardCustomTriggerLevel(steep, 30).minimum, 0.01);
 // Below the range: extend the first segment upward, capped at 100%.
 close(hazardCustomTriggerLevel(curve, 0.5).minimum, Math.sqrt(1000), "lower tail");
 assert.equal(hazardCustomTriggerLevel(curve, 0).maximum, 100);
@@ -105,7 +118,8 @@ assert.ok(hazardCustomTriggerLevel([curve[0]], 3).error, "one level has no slope
 assert.equal(hazardCustomTriggerLevel([curve[0]], 1).method, "source");
 // Observed-record curves (nearby fires) are bounded past the data, never extrapolated.
 const fires = [[0.1, 9.0909], [0.3, 6.0606], [1, 6.0606], [3, 3.0303]].map(([severity, pct]) => ({ severity, minimum: pct, maximum: pct }));
-assert.ok(hazardCustomTriggerLevel(fires, 100).minimum < 1e-12, "the default exponential tail collapses to ~0");
+custom = hazardCustomTriggerLevel(fires, 100);
+assert.ok(custom.floored && custom.minimum === 0.01, "the default exponential tail would collapse to ~0, so it is held at the 0.01% floor");
 custom = hazardCustomTriggerLevel(fires, 100, { extrapolate: false });
 assert.deepEqual([custom.method, custom.bound, custom.direction, custom.minimum, custom.maximum], ["bounded", "upper", "above", 3.0303, 3.0303]);
 assert.match(hazardCustomTriggerNote(custom, "acres"), /highest observed level \(3 acres\).*upper bound, not an estimate.*does not mean zero/);

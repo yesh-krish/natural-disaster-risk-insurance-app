@@ -63,6 +63,8 @@ if [[ "${SKIP_DATA:-0}" != "1" ]]; then
   sudo -u "$APP_USER" -H bash -c "cd '$APP_DIR' && .venv/bin/python prepare_fire_data.py --region CONUS"
   # NASA FIRMS yearly fire archives for the satellite-fire hazard (~450 MB streamed, ~84 MB kept).
   sudo -u "$APP_USER" -H bash -c "cd '$APP_DIR' && .venv/bin/python prepare_satellite_fire_data.py"
+  # JRC global river flood maps: the nationwide flood-depth fallback behind TWDB and FEMA (~1.1 GB, lower 48).
+  sudo -u "$APP_USER" -H bash -c "cd '$APP_DIR' && .venv/bin/python prepare_jrc_data.py --region CONUS"
 fi
 
 echo "==> Writing $ENV_FILE"
