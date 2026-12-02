@@ -104,7 +104,12 @@ def area_disaster(south, west, north, east, peril, site_class="BC", *, provider=
     if peril == "flood":
         # Each point picks its own most detailed flood source; an area must not average
         # across sources (they disagree by feet), so keep only the most detailed one present.
-        order = ("twdb", "fema", "jrc")
+        from flood_sources import SOURCE_ORDER as order
+        if any(s["curve"].get("status") == "available" and not s["curve"].get("frequency_bound") for s in samples):
+            for s in samples:
+                if s["curve"].get("frequency_bound"):
+                    s["curve"] = {"status": "unavailable", "points": [], "reason": "Excluded: only an upper bound "
+                                  "(no flooding mapped), which is not averaged with mapped levels."}
         present = {s["curve"].get("flood_source") for s in samples if s["curve"].get("status") == "available"}
         chosen = next((key for key in order if key in present), None)
         if chosen and len(present - {None}) > 1:

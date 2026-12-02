@@ -128,6 +128,11 @@ assert.deepEqual([custom.method, custom.bound, custom.minimum], ["bounded", "low
 assert.match(hazardCustomTriggerNote(custom, "acres"), /lower bound/);
 assert.equal(hazardCustomTriggerLevel(fires, 2, { extrapolate: false }).method, "interpolated", "inside the record still interpolates");
 assert.equal(hazardCustomTriggerLevel(fires, 3, { extrapolate: false }).method, "source");
+// FEMA flood-zone levels (one level, 0 m = any flooding) are bounded with zone wording, never extrapolated.
+custom = hazardCustomTriggerLevel([{ severity: 0, minimum: 1, maximum: 1 }], 0.5, { extrapolate: false, zone: true });
+assert.deepEqual([custom.method, custom.bound, custom.maximum, custom.zone], ["bounded", "upper", 1, true]);
+assert.match(hazardCustomTriggerNote(custom, "m"), /this point has a single level.*upper bound/);
+assert.doesNotMatch(hazardCustomTriggerNote(custom, "m"), /record has no years/);
 // Contributions accept custom levels.
 assert.deepEqual(hazardPoolContribution(hazardCustomTriggerLevel(curve, 2), 50000), { minimum: 500, maximum: 500 });
 console.log("Custom triggers: exact, interpolated, extrapolated, observed-record bounds, ranges, zeros, flat tails and invalid input passed.");

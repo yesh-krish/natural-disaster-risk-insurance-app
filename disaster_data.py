@@ -107,10 +107,12 @@ def flood(lat, lon):
     info = SOURCES[best["source"]]
     result = base("flood", "Peak inundation depth", "m", info["name"], best["source_url"])
     labels = {"sampled": "Modeled depth", "no_mapped_depth": "No mapped depth / NoData",
-              "not_installed": "Tile not installed", "read_error": "Raster read error"}
+              "not_installed": "Tile not installed", "read_error": "Raster read error",
+              "any_flooding": "Any flooding (0 m; depth not mapped)",
+              "upper_bound": "Upper bound: no flooding mapped (0 m = any flooding)"}
     result["flood_source"] = best["source"]
     result["points"] = [{"frequency_pct": e["frequency_pct"],
-                         "severity": e["depth_ft"] * .3048 if e["status"] == "sampled" else None,
+                         "severity": e["depth_ft"] * .3048 if e["status"] in ("sampled", "any_flooding", "upper_bound") else None,
                          "status": labels[e["status"]]} for e in best["events"]]
     result["details"] = [["Source", info["short"]], ["Model", info["model"]], ["Coverage", info["coverage"]],
                          ["Intensity", "Depth above ground, meters"]]
@@ -125,10 +127,43 @@ def flood(lat, lon):
     if best["source"] == "jrc":
         result["notes"].insert(1, "JRC maps river flooding on larger rivers only, about 90 m cells. Heavy-rain, "
                                "small-stream and coastal flooding are not included, so the chance of flooding "
-                               "here may be higher than shown.")
+                               "here may be higher than shown. JRC also ignores levees and flood defenses; it is "
+                               "used only where FEMA's flood zone does not mark the point as protected or low hazard.")
+        if best.get("levee_check") == "unavailable":
+            result["notes"].insert(1, "FEMA's flood zone could not be checked, so this JRC result was not screened for "
+                                   "levees. Behind a levee it can greatly overstate flooding.")
+        elif best.get("levee_check") in ("undetermined", "no_map"):
+            result["notes"].insert(1, "FEMA has no determined flood zone here to check JRC against. JRC ignores levees, "
+                                   "so behind one it can greatly overstate flooding.")
         if best.get("suspect_depth"):
             result["notes"].insert(2, "JRC flags this area for possibly unrealistic depths (over 10 m predicted in a "
                                    "small channel); treat the depths with caution.")
+    if best.get("frequency_bound") == "upper":
+        pct = best["events"][0]["frequency_pct"]
+        result.update(frequency_bound="upper", bound_basis=best["bound_basis"], observed_bounds_only=True)
+        if best.get("zone"):
+            result["details"].insert(1, ["Flood zone", best["zone"] + (f" ({best['zone_subtype']})" if best.get("zone_subtype") else "")])
+        result["notes"] = [f"No map shows flooding at this point, so only an upper bound is known: {best['bound_basis']}, "
+                           f"so the chance of any flooding is below {pct:g}% a year. It is shown as < {pct:g}%, never as an "
+                           "estimate; the true chance could be far smaller, or larger where the maps miss flooding.",
+                           "0 m means any flooding at the point. Deeper floods are no more likely, so they are also below "
+                           f"{pct:g}%.", "Missing or zero/NoData cells do not establish no flood risk."]
+        return result
+    if best["source"] == "fema_zone":
+        result["details"].insert(1, ["Flood zone", best["zone"] + (f" ({best['zone_subtype']})" if best.get("zone_subtype") else "")])
+        event = best["events"][0]
+        flood = "1%" if event["frequency_pct"] == 1 else "0.2%"
+        what = ("FEMA's own mapped 1% flood depth (Zone AO)" if event["status"] == "sampled"
+                else "0 m here means any flooding at the point; FEMA's zone gives no depth")
+        result["notes"][0] = (f"No depth model covers this point, so this uses FEMA's flood zone: the {flood}-a-year flood "
+                              f"reaches it ({what}). That is a single level, not a curve: a deeper flood is shown as at most "
+                              f"{flood} and a shallower one as at least {flood} (bounds, never extrapolated).")
+        if flood == "0.2%":
+            result["notes"].insert(1, "Shaded Zone X lies inside the 0.2% floodplain but outside the 1% one, so the chance "
+                                   "of any flooding is between 0.2% and 1% a year; 0.2% is the lower end.")
+        result["notes"].insert(1, "Flood zones are regulatory maps drawn for insurance; they can be old and miss "
+                               "heavy-rain flooding outside mapped floodplains.")
+        result["observed_bounds_only"] = True
     if best["source"] == "fema":
         result["notes"].insert(1, "FEMA BLE gives only the 1% and 0.2% floods, so any other depth's chance rests on "
                                "two points and is especially uncertain.")

@@ -84,10 +84,20 @@ def depth_scenarios(lat: float, lon: float) -> dict:
     events = {}
     for chance, _ in EVENTS:
         match = next((e for e in best["events"] if abs(e["frequency_pct"] - float(chance)) < 1e-9), None)
+        if match and match["status"] == "any_flooding":
+            match = {**match, "depth_ft": None}  # a zone level means "any flooding", not 0 ft of water
         events[chance] = ({"depth_ft": match["depth_ft"], "status": match["status"]} if match else
                           {"depth_ft": None, "status": "not_in_source" if best["source"] else "no_mapped_depth"})
+    if best.get("frequency_bound"):
+        events = {chance: {"depth_ft": None, "status": "no_mapped_depth"} for chance, _ in EVENTS}
+    elif best.get("zone_kind") == "sfha" and events["0.2"]["status"] == "not_in_source":
+        # Anywhere the 1% flood reaches, the larger 0.2% flood reaches too.
+        events["0.2"] = {"depth_ft": None, "status": "any_flooding"}
     info = SOURCES.get(best["source"], {})
     return {"source": best["source"], "source_name": info.get("name"), "source_short": info.get("short"),
+            "zone": best.get("zone"), "zone_kind": best.get("zone_kind"),
+            "frequency_bound": best.get("frequency_bound"), "bound_basis": best.get("bound_basis"),
+            "bound_pct": best["events"][0]["frequency_pct"] if best.get("frequency_bound") else None,
             "source_url": best["source_url"], "tile": best["tile"], "checked": best["checked"], "events": events}
 
 

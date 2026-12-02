@@ -310,7 +310,7 @@
         <p class="note" id="location-note">A missing polygon can also mean FEMA has no digital map here. A missing polygon or blank attribute does not establish that a location has no flood risk.</p>
         <section id="flood-panel" aria-labelledby="curves-heading">
         <h2 id="curves-heading">Frequency, flood depth, and damage</h2>
-        <p>The app fills modeled flood depths from one source per point: TWDB where a Texas tile is installed, otherwise FEMA Base Level Engineering, otherwise the JRC global river map. Choose a single-family home profile to estimate structure damage. Blank cells mean unavailable data, not zero flooding or zero damage.</p>
+        <p>The app fills modeled flood depths from one source per point: TWDB where a Texas tile is installed, otherwise FEMA Base Level Engineering, otherwise the JRC global river map, and as a last resort the FEMA flood zone (which flood reaches the point, usually without a depth). Choose a single-family home profile to estimate structure damage. Blank cells mean unavailable data, not zero flooding or zero damage.</p>
         <p id="scenario-context">Select a map point to begin.</p>
         <p id="depth-status" aria-live="polite">Flood depth lookup starts after a map click.</p>
         <div class="building-fields">
@@ -425,10 +425,10 @@
     <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"></script>
     <script src="damage_model.js?v=1"></script>
     <script src="hazard_chart.js?v=1"></script>
-    <script src="hazard_trigger.js?v=10"></script>
+    <script src="hazard_trigger.js?v=12"></script>
     <script src="fire_history.js?v=1"></script>
     <script src="fire_proximity.js?v=4"></script>
     <script src="satellite_fire.js?v=3"></script>
-    <script src="script.js?v=59"></script>
+    <script src="script.js?v=64"></script>
   </body>
 </html>

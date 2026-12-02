@@ -176,6 +176,26 @@ class FloodRecordTests(unittest.TestCase):
         self.assertIn("water.noaa.gov/gauges/NEAR1", near["url"])
         json.dumps(result, allow_nan=False)
 
+    def test_flood_search_continues_past_nearby_gauges_without_flood_stages(self):
+        # New Orleans: the nearest 16 gauges are lakes, tides or lack a USGS record.
+        gauges = [{"lid": f"LAKE{i:02d}", "name": "Lake gauge", "latitude": 30.0, "longitude": -90.14 - i * 0.004}
+                  for i in range(16)] + [{"lid": "RIVER", "name": "River gauge", "latitude": 30.0, "longitude": -90.30}]
+        no_stage = {"stages": {}, "units": "ft", "usgs": None, "crests": []}
+        river = {"stages": {"minor": 10.0}, "units": "ft", "usgs": "07374581", "crests": []}
+        header = "agency_cd\tsite_no\tpeak_dt\tpeak_va\tpeak_cd\tgage_ht\n5s\t15s\t10d\t8s\t33s\t8s\n"
+        text = header + "".join(f"USGS\t07374581\t{1980 + i}-05-01\t100\t\t{5.0 + i % 7}\n" for i in range(25))
+        with patch.object(sr, "nwps_gauges", return_value=(gauges, SOURCE)), \
+             patch.object(sr, "nwps_gauge", side_effect=lambda lid, day: (river if lid == "RIVER" else no_stage, SOURCE)) as detail, \
+             patch.object(sr, "usgs_peaks", return_value=(text, SOURCE)):
+            rows = sr.station_records("flood", 30.0, -90.14, 5)["stations"]
+        self.assertEqual([row["id"] for row in rows], ["RIVER"])
+        self.assertEqual(detail.call_count, 17, "every gauge up to the qualifying one is checked")
+        many = [{"lid": f"LAKE{i:02d}", "name": "Lake", "latitude": 30.0, "longitude": -90.14 - i * 0.001} for i in range(60)]
+        with patch.object(sr, "nwps_gauges", return_value=(many, SOURCE)), \
+             patch.object(sr, "nwps_gauge", return_value=(no_stage, SOURCE)) as detail:
+            self.assertEqual(sr.station_records("flood", 30.0, -90.14, 5)["stations"], [])
+        self.assertEqual(detail.call_count, sr.MAX_FLOOD_GAUGES_CHECKED, "the search is capped")
+
     def test_downloads_retry_network_errors(self):
         calls = []
 

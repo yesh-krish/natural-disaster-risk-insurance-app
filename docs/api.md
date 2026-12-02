@@ -6,7 +6,13 @@ there (TWDB, then FEMA Base Level Engineering, then the JRC global river flood
 maps), named in the new `flood_source` field and in `source_name`; sources are
 never mixed in one curve, and flood areas keep only the most detailed source
 present. JRC covers larger rivers only (no heavy-rain, small-stream or coastal
-flooding). `custom_trigger` gains `floored`: an extrapolated tail that would fall
+flooding). As a last resort a point gets the FEMA flood zone (`flood_source: fema_zone`): one level,
+the 1% flood in zones A/AE/AO/V/VE or the 0.2% flood in shaded Zone X, at 0 m meaning any
+flooding (Zone AO carries FEMA's own 1% depth). Such curves set `observed_bounds_only` and
+their `custom_trigger` is bounded, never extrapolated. Where no map shows flooding, the
+curve is a single upper-bound level with `frequency_bound: upper` and `bound_basis`: below
+0.2% where TWDB or JRC show no flooding in their 500-year flood or FEMA maps minimal-hazard
+Zone X, and below 1% for Zone X behind a levee. `custom_trigger` gains `floored`: an extrapolated tail that would fall
 below 0.01% a year is returned as 0.01% with `floored: true`, and nearly equal
 source levels no longer cause a server error. Version 1.15.0 adds `frp_summary` to
 `/api/v1/satellite-fires`: FRP (MW) minimum, median and maximum over every

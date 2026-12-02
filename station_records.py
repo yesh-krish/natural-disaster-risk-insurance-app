@@ -308,6 +308,9 @@ def datum_offset(by_year, crests):
     return max(differences) if differences else None
 
 
+MAX_FLOOD_GAUGES_CHECKED = 40
+
+
 def _flood_rows(lat, lon, shown_limit):
     """NWS gauges with flood stages; each gauge's yearly highest river level from USGS."""
     day = int(datetime.now(timezone.utc).timestamp() // 86400)
@@ -315,7 +318,6 @@ def _flood_rows(lat, lon, shown_limit):
     nearby = sorted(({**g, "distance_km": distance_km(lat, lon, g["latitude"], g["longitude"])} for g in gauges),
                     key=lambda row: (row["distance_km"], row["lid"]))
     nearby = [row for row in nearby if row["distance_km"] <= RADIUS_KM]
-    candidates = nearby[:min(len(nearby), shown_limit * 2)]  # some lack a minor flood stage or USGS link
 
     def fetch(gauge):
         try:
@@ -326,10 +328,19 @@ def _flood_rows(lat, lon, shown_limit):
             return detail, (annual_stages(text, detail["usgs"]), provenance)
         except (OSError, ValueError) as exc:
             return exc
+    # Many gauges have no minor flood stage or no linked USGS record (lake, tide and USACE gauges:
+    # around New Orleans the first qualifying one was the 17th nearest), so keep checking in
+    # distance order, in batches, until enough qualify or MAX_FLOOD_GAUGES_CHECKED are read.
+    checked = []
     with ThreadPoolExecutor(max_workers=4) as pool:
-        outcomes = list(pool.map(fetch, candidates))
+        while len(checked) < min(len(nearby), MAX_FLOOD_GAUGES_CHECKED):
+            batch = nearby[len(checked):min(len(nearby), MAX_FLOOD_GAUGES_CHECKED, len(checked) + shown_limit * 2)]
+            checked.extend(zip(batch, pool.map(fetch, batch)))
+            qualifying = sum(1 for _, outcome in checked if isinstance(outcome, Exception) or outcome[1] is not None)
+            if qualifying >= shown_limit:
+                break
     rows = []
-    for gauge, outcome in zip(candidates, outcomes):
+    for gauge, outcome in checked:
         if len(rows) >= shown_limit:
             break
         row = {"id": gauge["lid"], "name": gauge["name"], "latitude": gauge["latitude"], "longitude": gauge["longitude"],

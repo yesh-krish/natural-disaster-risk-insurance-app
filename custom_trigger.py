@@ -47,7 +47,7 @@ def _tail(levels, key, severity):
     return _log_linear(a["severity"], a[key], b["severity"], b[key], severity), None
 
 
-def custom_trigger_level(levels, severity, extrapolate=True):
+def custom_trigger_level(levels, severity, extrapolate=True, zone=False):
     """Estimate {minimum, maximum} exceedance (%) at severity from sorted levels.
 
     levels: [{"severity", "minimum", "maximum"}] sorted by severity, unique severities.
@@ -72,7 +72,7 @@ def custom_trigger_level(levels, severity, extrapolate=True):
         edge = lowest if below else highest
         return {"severity": severity, "minimum": edge["minimum"], "maximum": edge["maximum"], "method": "bounded",
                 "direction": "below" if below else "above", "bound": "lower" if below else "upper",
-                "basis": [edge["severity"]], "reach": None}
+                "basis": [edge["severity"]], "reach": None, "zone": bool(zone)}
     if len(levels) < 2:
         return {"error": "Only one source level is available, so there is no slope to extrapolate from."}
     (low, low_bound), (high, high_bound) = _tail(levels, "minimum", severity), _tail(levels, "maximum", severity)
@@ -99,6 +99,12 @@ def custom_trigger_note(level, unit):
     if level["method"] == "source":
         return "This threshold matches a supplied source level, so the source value is used directly."
     a, b = (f"{_fmt(v)}{unit}" for v in (level["basis"][0], level["basis"][-1]))
+    if level["method"] == "bounded" and level.get("zone"):
+        if level["bound"] == "upper":
+            return (f"Above {a} nothing is extrapolated: this point has a single level (a FEMA flood zone, or a map showing no flooding). A deeper flood cannot "
+                    f"be more likely, so the {a} chance is shown as an upper bound, not an estimate.")
+        return (f"Below {a} nothing is extrapolated: this point has a single level (a FEMA flood zone, or a map showing no flooding). A shallower flood is at "
+                f"least as likely, so the {a} chance is shown as a lower bound, not an estimate.")
     if level["method"] == "bounded":
         if level["bound"] == "upper":
             return (f"Above the highest observed level ({a}) the record has no years to count, and nothing is extrapolated. "

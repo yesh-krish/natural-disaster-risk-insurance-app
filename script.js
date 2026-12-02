@@ -318,11 +318,13 @@ let thresholdPeril = null;
 function activeTriggerLevel() {
   if (!triggerData || triggerThreshold.value.trim() === "") return null;
   // Reported-fire curves are observed counts: past the record they are bounded, never extrapolated.
-  return hazardCustomTriggerLevel(triggerLevels, triggerThreshold.valueAsNumber, { extrapolate: !["nearest_fire", "satellite_fire"].includes(triggerData.peril) });
+  return hazardCustomTriggerLevel(triggerLevels, triggerThreshold.valueAsNumber, { extrapolate: !["nearest_fire", "satellite_fire"].includes(triggerData.peril) && !triggerData.observed_bounds_only, zone: triggerData.observed_bounds_only === true });
 }
 
 function formatTriggerProbability(level) {
-  const approx = level.custom && level.method !== "source" ? (level.bound === "upper" ? "≤ " : level.bound === "lower" ? "≥ " : "≈ ") : "";
+  // Upper-bound flood sources (no flooding mapped): the true chance is below the level.
+  const below = triggerData?.frequency_bound === "upper" && level.bound !== "lower";
+  const approx = below ? "< " : level.custom && level.method !== "source" ? (level.bound === "upper" ? "≤ " : level.bound === "lower" ? "≥ " : "≈ ") : "";
   return approx + (level.minimum !== level.maximum
     ? `${formatHazardNumber(level.minimum)}–${formatHazardNumber(level.maximum)}%`
     : `${formatHazardNumber(level.minimum)}%`);
@@ -374,9 +376,10 @@ function renderPoolContribution() {
     : poolCurrency.format(contribution.minimum);
   const probability = formatTriggerProbability(level);
   const estimated = level.custom && level.method !== "source";
-  if (estimated) poolContribution.textContent = probability.slice(0, 2) + poolContribution.textContent;
+  if (estimated || triggerData.frequency_bound === "upper") poolContribution.textContent = probability.slice(0, 2) + poolContribution.textContent;
   poolCalculation.textContent = `${probability} × ${poolCurrency.format(payout)} = ${poolContribution.textContent} per year.${triggerData.area ? " Based on the average of available grid-point probabilities." : ""}`;
-  if (estimated) poolCalculation.textContent += level.method === "bounded"
+  if (triggerData.frequency_bound === "upper") poolCalculation.textContent += ` Upper bound: ${triggerData.bound_basis}, so the true chance and contribution are below this.`;
+  else if (estimated) poolCalculation.textContent += level.method === "bounded"
     ? ` Uses ${level.bound === "upper" ? "an upper" : "a lower"}-bound frequency, not a source value or an estimate.`
     : ` Uses an ${level.method} probability, not a source value.`;
   if (["cyclone", "heat", "nearest_fire"].includes(triggerData.peril)) poolCalculation.textContent += " Uses observed annual frequency.";
@@ -459,8 +462,8 @@ function renderTriggerResult() {
   const estimated = level.custom && level.method !== "source";
   triggerResult.dataset.state = "available";
   triggerProbability.textContent = formatTriggerProbability(level);
-  triggerExplanation.textContent = `${type.name}: ${data.metric || type.metric} at or above ${formatHazardNumber(level.severity)} ${data.unit || type.unit}.` +
-    (!estimated ? "" : level.method === "bounded" ? ` ${level.bound === "upper" ? "Upper" : "Lower"} bound from the observed record, not an estimate.`
+  triggerExplanation.textContent = `${type.name}: ${data.metric || type.metric} at or above ${formatHazardNumber(level.severity)} ${data.unit || type.unit}${level.severity === 0 && data.peril === "flood" ? " (any flooding)" : ""}.` +
+    (data.frequency_bound === "upper" ? ` Upper bound: ${data.bound_basis}. Not an estimate.` : !estimated ? "" : level.method === "bounded" ? ` ${level.bound === "upper" ? "Upper" : "Lower"} bound from ${level.zone ? "a single mapped level" : "the observed record"}, not an estimate.`
       : ` ${level.method[0].toUpperCase() + level.method.slice(1)} estimate.`);
   const location = document.getElementById("trigger-location");
   location.textContent = `${selectedArea ? "Selected area centroid" : "Location"}: ${selectedPoint.lat.toFixed(5)}, ${selectedPoint.lng.toFixed(5)}${data.peril === "earthquake" ? ` · Site class ${siteClassSelect.value}` : ""}`;
@@ -1447,6 +1450,7 @@ const FLOOD_DEPTH_SOURCES = {
   twdb: "TWDB 2025 existing conditions (scenario 5), combined-peril (rain and river) 3 m depth rasters",
   fema: "FEMA Base Level Engineering estimated depths (river flooding, 10 ft cells). FEMA models only the 1% and 0.2% floods, so the 20% and 10% rows stay blank",
   jrc: "JRC global river flood hazard maps v2.1 (larger rivers only, about 90 m cells; heavy-rain, small-stream and coastal flooding are not included, so flooding may be more likely than shown). JRC has no 5-year flood, so the 20% row stays blank",
+  fema_zone: "FEMA flood zone only: no depth model covers this point. The zone says which flood reaches it (the 1% flood in zones A, AE, AO, V and VE; the 0.2% flood in shaded Zone X) but, except in Zone AO, not how deep",
 };
 
 async function loadFloodDepths(lat, lng, version) {
@@ -1467,18 +1471,24 @@ async function loadFloodDepths(lat, lng, version) {
       not_installed: "Tile not installed",
       read_error: "Raster read error",
       not_in_source: `Not modeled by ${name}`,
+      any_flooding: "Floods (depth not mapped)",
     };
     let sampled = 0;
     for (const scenario of scenarios) {
       const item = data.events?.[String(scenario.probability)];
       if (!item || !Object.hasOwn(labels, item.status)) throw new Error("Unexpected depth response");
-      scenario.depthInput.value = item.status === "sampled" ? String(Number(item.depth_ft.toFixed(2))) : "";
+      scenario.depthInput.value = item.status === "sampled" && Number.isFinite(item.depth_ft) ? String(Number(item.depth_ft.toFixed(2))) : "";
       scenario.depthDetail.textContent = labels[item.status];
       if (item.status === "sampled") sampled++;
     }
     calculateDamage();
     const checked = data.checked?.length ? ` Checked first: ${data.checked.join("; ")}.` : "";
-    depthStatus.textContent = data.source
+    const zoneFlood = data.zone_kind === "sfha" ? "1%" : "0.2%";
+    depthStatus.textContent = data.frequency_bound === "upper"
+      ? `No flooding mapped here: ${data.bound_basis}, so the chance of any flooding is below ${data.bound_pct}% a year.${checked}`
+      : data.source === "fema_zone"
+      ? `FEMA flood zone ${data.zone}: the ${zoneFlood}-a-year flood reaches this point${sampled ? "" : ", but FEMA maps no depth (the trigger's 0 m means any flooding)"}. No depth model covers it.${checked}`
+      : data.source
       ? `Depths from ${name}${data.tile ? ` (tile ${data.tile})` : ""}: ${sampled} of 4 floods have a mapped depth.${checked}`
       : `No flood depth source maps a depth here.${checked} This does not establish no flood risk; see the FEMA flood zone below.`;
     scenarioNote.textContent = data.source

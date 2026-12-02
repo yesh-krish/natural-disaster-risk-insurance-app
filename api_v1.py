@@ -139,10 +139,10 @@ def money(probability, payout):
     return float((Decimal(str(probability)) / 100 * payout).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
-def custom_trigger(rows, threshold, payout, unit, extrapolate=True):
+def custom_trigger(rows, threshold, payout, unit, extrapolate=True, zone=False):
     """Estimate a caller-chosen threshold from the source rows, exactly as the map does."""
     levels = [{"severity": row["severity"], **row["frequency_pct"]} for row in rows]
-    level = custom_trigger_level(levels, threshold, extrapolate)
+    level = custom_trigger_level(levels, threshold, extrapolate, zone)
     if "error" in level:
         return {"status": "unavailable", "threshold": threshold, "reason": level["error"]}
     return {"status": "available", "threshold": threshold, "estimate": level["method"] != "source",
@@ -200,13 +200,21 @@ def comparison(curve, payout, threshold=None):
             "The percentage is the observed share of archive years that had one, not a Poisson rate. "
             "Sizes never reported within the radius are not offered; zero observed years is not zero future risk. "
             "Historical illustration, not a forward-looking price or a property loss probability.")
+    if curve.get("frequency_bound") == "upper":
+        result["assumptions"].append(
+            f"Upper bound only: {curve.get('bound_basis')}. The true annual chance, and so the contribution, is below "
+            "the value shown; it is not an estimate.")
     if threshold is not None:
-        observed = curve["peril"] == "wildfire"
-        result["custom_trigger"] = custom_trigger(rows, threshold, payout, curve.get("unit"), extrapolate=not observed)
+        observed = curve["peril"] == "wildfire" or curve.get("observed_bounds_only") is True
+        result["custom_trigger"] = custom_trigger(rows, threshold, payout, curve.get("unit"), extrapolate=not observed,
+                                                  zone=curve.get("observed_bounds_only") is True)
         if observed and result["custom_trigger"]["status"] == "available" and result["custom_trigger"]["estimate"]:
             result["assumptions"].append(
                 "Wildfire custom_trigger is interpolated between observed sizes (log-probability) and never extrapolated: "
-                "above the largest observed size it is an upper bound, below the smallest a lower bound.")
+                "above the largest observed size it is an upper bound, below the smallest a lower bound."
+                if curve["peril"] == "wildfire" else
+                "This flood level comes from a FEMA flood zone (one level, no curve), so custom_trigger is never "
+                "extrapolated: a deeper threshold is an upper bound and a shallower one a lower bound.")
         elif result["custom_trigger"]["status"] == "available" and result["custom_trigger"]["estimate"]:
             result["assumptions"].append(
                 "custom_trigger is estimated from the source levels (log-probability interpolation between levels; "

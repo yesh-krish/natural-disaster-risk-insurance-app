@@ -123,7 +123,8 @@ function hazardCustomTriggerLevel(levels, severity, options = {}) {
   if (options.extrapolate === false) {
     const below = severity < lowest.severity, edge = below ? lowest : highest;
     return { severity, minimum: edge.minimum, maximum: edge.maximum, custom: true, method: "bounded",
-      direction: below ? "below" : "above", bound: below ? "lower" : "upper", basis: [edge.severity], reach: null };
+      direction: below ? "below" : "above", bound: below ? "lower" : "upper", basis: [edge.severity], reach: null,
+      zone: options.zone === true };
   }
   if (levels.length < 2) return { error: "Only one source level is available, so there is no slope to extrapolate from." };
   const low = hazardTailEstimate(levels, "minimum", severity), high = hazardTailEstimate(levels, "maximum", severity);
@@ -149,6 +150,9 @@ function hazardCustomTriggerNote(level, unit) {
   if (!level || level.error) return "";
   const [a, b] = level.basis.map(value => `${formatTriggerNumber(value)} ${unit}`);
   if (level.method === "source") return "This threshold matches a supplied source level, so the source value is used directly.";
+  if (level.method === "bounded" && level.zone) return level.bound === "upper"
+    ? `Above ${a} nothing is extrapolated: this point has a single level (a FEMA flood zone, or a map showing no flooding). A deeper flood cannot be more likely, so the ${a} chance is shown as an upper bound, not an estimate.`
+    : `Below ${a} nothing is extrapolated: this point has a single level (a FEMA flood zone, or a map showing no flooding). A shallower flood is at least as likely, so the ${a} chance is shown as a lower bound, not an estimate.`;
   if (level.method === "bounded") return level.bound === "upper"
     ? `Above the highest observed level (${a}) the record has no years to count, and nothing is extrapolated. A larger threshold cannot be met more often, so the ${a} frequency is shown as an upper bound, not an estimate. Zero observed years does not mean zero future risk.`
     : `Below the lowest supplied level (${a}) nothing is extrapolated; a smaller threshold is met at least as often, so the ${a} frequency is shown as a lower bound, not an estimate.`;
